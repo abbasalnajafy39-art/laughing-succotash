@@ -1,0 +1,582 @@
+<meta name='viewport' content='width=device-width, initial-scale=1'/><!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Next-Gen Satellite Receiver OS</title>
+    <style>
+        :root {
+            --glass-bg: rgba(15, 15, 15, 0.85);
+            --glass-border: rgba(255, 255, 255, 0.1);
+            --primary-accent: #0099ff; 
+            --text-main: #ffffff;
+            --text-dim: #aaaaaa;
+            --btn-red: #ff3b30;
+            --btn-green: #34c759;
+            --btn-yellow: #ffcc00;
+            --btn-blue: #007aff;
+        }
+
+        body, html { margin: 0; padding: 0; width: 100%; height: 100%; background-color: #000; overflow: hidden; font-family: 'Segoe UI', sans-serif; color: white; user-select: none; -webkit-user-select: none; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+
+        #video-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 1; background-color: #0d1b2a; display: flex; justify-content: center; align-items: center; }
+        #loading-text { position: absolute; z-index: 0; color: #555; font-size: 22px; letter-spacing: 2px; }
+
+        #start-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: #050505; z-index: 50; display: flex; justify-content: center; align-items: center; flex-direction: column; transition: opacity 0.3s ease; }
+        #power-btn { padding: 15px 40px; font-size: 18px; background: var(--primary-accent); color: white; border: none; outline: none; border-radius: 30px; font-weight: bold; cursor: pointer; box-shadow: 0 4px 15px rgba(0, 153, 255, 0.3); transition: transform 0.2s; }
+        #power-btn:active { transform: scale(0.95); }
+
+        #channel-list { position: absolute; top: 0; right: -300px; width: 220px; height: 100%; background: var(--glass-bg); backdrop-filter: blur(15px); -webkit-backdrop-filter: blur(15px); z-index: 3; transition: right 0.4s cubic-bezier(0.165, 0.84, 0.44, 1); padding: 15px 10px; box-sizing: border-box; border-left: 1px solid var(--glass-border); display: flex; flex-direction: column; }
+        #channel-list h2 { text-align: center; margin: 0 0 10px 0; font-weight: bold; font-size: 16px; color: white; letter-spacing: 1px;}
+        
+        .color-buttons-container { display: flex; justify-content: space-between; border-bottom: 1px solid var(--glass-border); padding-bottom: 15px; margin-bottom: 15px; flex-shrink: 0; }
+        .color-btn { width: 40px; height: 14px; border-radius: 20px; cursor: pointer; border: 1px solid rgba(255,255,255,0.2); transition: transform 0.2s; }
+        .color-btn:active { transform: scale(0.9); }
+        .bg-red { background-color: var(--btn-red); }
+        .bg-green { background-color: var(--btn-green); }
+        .bg-yellow { background-color: var(--btn-yellow); }
+        .bg-blue { background-color: var(--btn-blue); }
+
+        #channels-container { flex-grow: 1; overflow-y: auto; overflow-x: hidden; padding-right: 5px; }
+        #channels-container::-webkit-scrollbar { width: 4px; }
+        #channels-container::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 10px; }
+
+        .channel-item { padding: 12px 10px; margin-bottom: 8px; background: rgba(255, 255, 255, 0.05); border-radius: 6px; font-size: 14px; transition: all 0.2s ease; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border: 1px solid transparent; }
+        .channel-item.active { background: rgba(0, 153, 255, 0.3); border: 1px solid var(--primary-accent); font-weight: bold; transform: scale(1.02); }
+
+        #info-banner { position: absolute; bottom: -120px; left: 50%; transform: translateX(-50%); width: 90%; max-width: 500px; background: var(--glass-bg); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); padding: 12px 20px; border-radius: 12px; z-index: 2; transition: bottom 0.4s cubic-bezier(0.165, 0.84, 0.44, 1); display: flex; justify-content: space-between; align-items: center; border: 1px solid var(--glass-border); box-sizing: border-box; }
+        .ch-main-info { display: flex; align-items: center; gap: 15px; }
+        .ch-number { font-size: 32px; font-weight: bold; color: var(--primary-accent); }
+        .ch-details h3 { margin: 0; font-size: 16px; color: white; }
+        .ch-details p { margin: 2px 0 0 0; font-size: 12px; color: var(--text-dim); }
+        .sys-info { text-align: right; font-size: 12px; color: var(--text-dim); }
+        #clock { font-size: 18px; color: white; font-weight: bold; }
+        
+        .modal-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); z-index: 20; display: none; justify-content: center; align-items: center; opacity: 0; transition: opacity 0.3s ease; }
+        .modal-content { background: #1a1a1a; border: 1px solid #333; padding: 25px; border-radius: 15px; width: 85%; max-width: 400px; color: white; transform: translateY(20px); transition: transform 0.3s ease; }
+        .modal-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #444; padding-bottom: 10px; margin-bottom: 15px; }
+        .modal-header h3 { margin: 0; color: var(--primary-accent); font-size: 18px; }
+        .close-btn { background: none; border: none; color: white; font-size: 24px; cursor: pointer; padding: 0 5px; }
+        
+        .form-group { margin-bottom: 15px; }
+        .form-group label { display: block; font-size: 13px; margin-bottom: 5px; color: var(--text-dim); }
+        .form-group input, .form-group select { width: 100%; padding: 10px; border-radius: 6px; border: 1px solid #444; background: #000; color: white; box-sizing: border-box; font-family: inherit; }
+        .save-btn { width: 100%; padding: 12px; background: var(--primary-accent); color: white; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; margin-top: 10px; font-size: 15px; transition: transform 0.2s; }
+        .save-btn:active { transform: scale(0.97); }
+        .save-btn:disabled { background: #555; cursor: not-allowed; }
+
+        .editor-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 15px; }
+        .action-btn { padding: 10px; border: none; border-radius: 6px; color: white; font-weight: bold; cursor: pointer; display: flex; justify-content: center; align-items: center; gap: 5px; font-size: 13px; transition: opacity 0.2s; }
+        .action-btn:active { opacity: 0.7; }
+
+        .signal-row { margin-bottom: 15px; }
+        .signal-label { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 5px; font-weight: bold; }
+        .signal-bar-bg { width: 100%; height: 14px; background: #222; border-radius: 8px; overflow: hidden; border: 1px solid #444; }
+        .signal-bar-fill { height: 100%; border-radius: 8px; transition: width 0.3s ease, background-color 0.3s ease; }
+        .lnb-status { text-align: center; margin-top: 15px; font-size: 13px; color: var(--text-dim); padding-top: 15px; border-top: 1px solid #333; }
+        .status-badge { background: rgba(52, 199, 89, 0.2); color: #34c759; padding: 3px 8px; border-radius: 4px; font-weight: bold; border: 1px solid #34c759; }
+        
+        .flex-row { display: flex; gap: 10px; }
+        .flex-row .form-group { flex: 1; }
+    </style>
+</head>
+<body>
+
+    <div id="start-overlay">
+        <h2 style="margin-bottom: 20px; color: white; font-weight: 300;">Smart Receiver OS</h2>
+        <button id="power-btn">Power On</button>
+    </div>
+
+    <div id="video-layer">
+        <div id="loading-text">NO SIGNAL</div>
+    </div>
+
+    <div id="info-banner">
+        <div class="ch-main-info">
+            <div class="ch-number" id="current-ch-num">1</div>
+            <div class="ch-details">
+                <h3 id="current-ch-name">Loading...</h3>
+                <p id="current-ch-freq">---</p>
+            </div>
+        </div>
+        <div class="sys-info">
+            <div id="clock">12:00</div>
+            <div style="color: #4CAF50;">SIG: <span id="mini-sig">89%</span></div>
+        </div>
+    </div>
+
+    <div id="channel-list">
+        <h2>CHANNELS</h2>
+        <div class="color-buttons-container">
+            <div class="color-btn bg-red" onclick="openModal('settingsModal', event)"></div>
+            <div class="color-btn bg-green" onclick="openModal('searchModal', event)"></div>
+            <div class="color-btn bg-yellow" onclick="openEditorModal(event)"></div>
+            <div class="color-btn bg-blue" onclick="openModal('signalModal', event)"></div>
+        </div>
+        <div id="channels-container"></div>
+    </div>
+
+    <div class="modal-overlay" id="editorModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Channel Editor</h3>
+                <button class="close-btn" onclick="closeModal('editorModal', event)">&times;</button>
+            </div>
+            
+            <p style="font-size: 13px; color: var(--primary-accent); margin-top: 0; margin-bottom: 15px;">Selected: <span id="edit-ch-id" style="font-weight: bold; color: white;"></span></p>
+
+            <div class="form-group">
+                <label>Rename Channel</label>
+                <input type="text" id="edit-ch-name-input">
+            </div>
+
+            <div class="editor-grid">
+                <button class="action-btn" style="background: var(--btn-blue);" onclick="toggleFavorite(event)">⭐ Fav/Unfav</button>
+                <button class="action-btn" style="background: #444;" onclick="moveChannelUp(event)">⬆️ Move Up</button>
+                <button class="action-btn" style="background: #444;" onclick="moveChannelDown(event)">⬇️ Move Down</button>
+                <button class="action-btn" style="background: var(--btn-red);" onclick="deleteChannel(event)">🗑️ Delete</button>
+            </div>
+
+            <button class="save-btn" onclick="saveChannelEdits(event)">Save & Close</button>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="searchModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Manual TP Scan</h3>
+                <button class="close-btn" onclick="closeModal('searchModal', event)">&times;</button>
+            </div>
+            
+            <div class="form-group">
+                <label>Frequency (MHz)</label>
+                <input type="number" id="scan-freq" placeholder="e.g. 11747" value="11747">
+            </div>
+            
+            <div class="flex-row">
+                <div class="form-group">
+                    <label>Polarity</label>
+                    <select id="scan-pol">
+                        <option value="V">Vertical (V)</option>
+                        <option value="H">Horizontal (H)</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Symbol Rate</label>
+                    <input type="number" id="scan-sr" value="27500">
+                </div>
+            </div>
+
+            <div id="scan-progress-container" style="display: none; margin-top: 10px; margin-bottom: 15px;">
+                <div style="font-size: 12px; color: var(--text-dim); margin-bottom: 5px;">Scanning Transponder...</div>
+                <div class="signal-bar-bg">
+                    <div class="signal-bar-fill" id="scan-bar" style="width: 0%; background: var(--btn-green);"></div>
+                </div>
+                <div id="scan-result" style="font-size: 13px; color: var(--btn-green); margin-top: 8px; text-align: center; font-weight: bold;"></div>
+            </div>
+
+            <button class="save-btn" id="start-scan-btn" onclick="startTpScan(event)">Scan Channels</button>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="signalModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>LNB Signal Monitor</h3>
+                <button class="close-btn" onclick="closeModal('signalModal', event)">&times;</button>
+            </div>
+            <div class="signal-row">
+                <div class="signal-label"><span>Strength (S)</span><span id="sig-s-val">0%</span></div>
+                <div class="signal-bar-bg"><div class="signal-bar-fill" id="sig-s-bar" style="width: 0%; background: var(--btn-green);"></div></div>
+            </div>
+            <div class="signal-row">
+                <div class="signal-label"><span>Quality (Q)</span><span id="sig-q-val">0%</span></div>
+                <div class="signal-bar-bg"><div class="signal-bar-fill" id="sig-q-bar" style="width: 0%; background: var(--primary-accent);"></div></div>
+            </div>
+            <div class="lnb-status">LNB Power: <span style="color: white;">13V/18V</span> &nbsp;|&nbsp; Lock: <span class="status-badge" id="lock-status">WAIT</span></div>
+            <button class="save-btn" style="background: #444; margin-top: 15px;" onclick="closeModal('signalModal', event)">Close</button>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="settingsModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>System Settings</h3>
+                <button class="close-btn" onclick="closeModal('settingsModal', event)">&times;</button>
+            </div>
+            <div class="form-group"><label>ESP32 IP Address</label><input type="text" placeholder="e.g. 192.168.1.50"></div>
+            <div class="form-group"><label>Home WiFi Network</label><input type="text" placeholder="Your WiFi Name"></div>
+            <div class="form-group"><label>WiFi Password</label><input type="password" placeholder="••••••••"></div>
+            <button class="save-btn" onclick="closeModal('settingsModal', event)">Save & Connect</button>
+        </div>
+    </div>
+
+    <script>
+        let infoTimer; 
+        let listTimer; 
+        let isListOpen = false; 
+        let currentFocus = 1; 
+        let systemStarted = false;
+        let signalSimulatorInterval;
+        let bootBlocker = false;
+        let justSwiped = false;
+        
+        let channelsData = [
+            { name: "Al Jazeera HD", freq: "10971 V | 27500" }, 
+            { name: "MBC IQ HD", freq: "11336 V | 27500" },
+            { name: "Al Arabiya HD", freq: "11747 V | 27500" },
+            { name: "Sky News Arabia", freq: "11977 V | 27500" },
+            { name: "Al Sharqiya HD", freq: "11315 V | 27500" },
+            { name: "Al Iraqiya HD", freq: "12562 H | 27500" },
+            { name: "Dijlah TV HD", freq: "10892 H | 27500" },
+            { name: "Al Forat HD", freq: "11747 V | 27500" }
+        ];
+
+        const infoBanner = document.getElementById('info-banner');
+        const channelList = document.getElementById('channel-list');
+        const channelsContainer = document.getElementById('channels-container');
+
+        document.getElementById('power-btn').addEventListener('click', function(e) {
+            e.stopPropagation();
+            if(bootBlocker) return; 
+            bootBlocker = true;
+            
+            const overlay = document.getElementById('start-overlay');
+            overlay.style.opacity = '0';
+            setTimeout(() => { 
+                overlay.style.display = 'none'; 
+                systemStarted = true;
+                updateChannelSelection(); 
+                showInfoBanner();
+                setTimeout(() => { bootBlocker = false; }, 500); 
+            }, 300);
+        });
+
+        function renderChannels() {
+            channelsContainer.innerHTML = ''; 
+            channelsData.forEach((ch, index) => {
+                const chNum = index + 1;
+                const div = document.createElement('div');
+                div.className = 'channel-item' + (chNum === currentFocus ? ' active' : '');
+                div.id = 'ch' + chNum;
+                div.innerText = chNum + '. ' + ch.name;
+                
+                div.onclick = (e) => {
+                    e.stopPropagation();
+                    currentFocus = chNum;
+                    updateChannelSelection();
+                    resetListTimer(); 
+                };
+                channelsContainer.appendChild(div);
+            });
+        }
+        renderChannels();
+
+        function showInfoBanner() {
+            infoBanner.style.bottom = '15px';
+            clearTimeout(infoTimer);
+            infoTimer = setTimeout(() => { infoBanner.style.bottom = '-120px'; }, 3500);
+        }
+
+        function resetListTimer() {
+            clearTimeout(listTimer);
+            if (isListOpen) {
+                listTimer = setTimeout(() => {
+                    isListOpen = false;
+                    channelList.style.right = '-300px';
+                }, 5000); 
+            }
+        }
+
+        function updateChannelSelection() {
+            document.querySelectorAll('.channel-item').forEach(el => el.classList.remove('active'));
+            const activeItem = document.getElementById('ch' + currentFocus);
+            if(activeItem) {
+                activeItem.classList.add('active');
+                
+                if (isListOpen) {
+                    activeItem.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                }
+            }
+            
+            if(channelsData.length > 0) {
+                const currentData = channelsData[currentFocus - 1];
+                document.getElementById('current-ch-name').innerText = currentData.name;
+                document.getElementById('current-ch-freq').innerText = currentData.freq;
+                document.getElementById('current-ch-num').innerText = currentFocus;
+                document.getElementById('mini-sig').innerText = Math.floor(Math.random() * (95 - 75 + 1) + 75) + '%';
+            }
+        }
+
+        function openModal(modalId, event) {
+            if(event) event.stopPropagation();
+            clearTimeout(listTimer); 
+            const modal = document.getElementById(modalId);
+            modal.style.display = 'flex';
+            setTimeout(() => {
+                modal.style.opacity = '1';
+                modal.querySelector('.modal-content').style.transform = 'translateY(0)';
+            }, 10);
+
+            if (modalId === 'signalModal') {
+                document.getElementById('lock-status').innerText = 'LOCKED';
+                signalSimulatorInterval = setInterval(() => {
+                    let s = Math.floor(Math.random() * (92 - 85 + 1) + 85);
+                    let q = Math.floor(Math.random() * (80 - 70 + 1) + 70);
+                    document.getElementById('sig-s-val').innerText = s + '%';
+                    document.getElementById('sig-s-bar').style.width = s + '%';
+                    document.getElementById('sig-q-val').innerText = q + '%';
+                    document.getElementById('sig-q-bar').style.width = q + '%';
+                    document.getElementById('sig-q-bar').style.background = q > 75 ? 'var(--primary-accent)' : 'var(--btn-yellow)';
+                }, 800); 
+            }
+        }
+
+        function closeModal(modalId, event) {
+            if(event) event.stopPropagation();
+            const modal = document.getElementById(modalId);
+            modal.style.opacity = '0';
+            modal.querySelector('.modal-content').style.transform = 'translateY(20px)';
+            setTimeout(() => { 
+                modal.style.display = 'none'; 
+                resetListTimer(); 
+            }, 300);
+
+            if (modalId === 'signalModal') {
+                clearInterval(signalSimulatorInterval);
+                document.getElementById('lock-status').innerText = 'WAIT';
+            }
+        }
+
+        function openEditorModal(e) {
+            if(e) e.stopPropagation();
+            if(channelsData.length === 0) return;
+            const currentData = channelsData[currentFocus - 1];
+            document.getElementById('edit-ch-id').innerText = currentFocus + ". " + currentData.name;
+            document.getElementById('edit-ch-name-input').value = currentData.name.replace('⭐ ', '');
+            openModal('editorModal', e);
+        }
+
+        function saveChannelEdits(e) {
+            const newName = document.getElementById('edit-ch-name-input').value.trim();
+            if(newName !== '') {
+                const isFav = channelsData[currentFocus - 1].name.includes('⭐');
+                channelsData[currentFocus - 1].name = (isFav ? '⭐ ' : '') + newName;
+                renderChannels();
+                updateChannelSelection();
+            }
+            closeModal('editorModal', e);
+        }
+
+        function toggleFavorite(e) {
+            e.stopPropagation();
+            let name = channelsData[currentFocus - 1].name;
+            if(name.startsWith('⭐ ')) {
+                channelsData[currentFocus - 1].name = name.substring(2); 
+            } else {
+                channelsData[currentFocus - 1].name = '⭐ ' + name; 
+            }
+            renderChannels();
+            updateChannelSelection();
+            openEditorModal(); 
+        }
+
+        function moveChannelUp(e) {
+            e.stopPropagation();
+            if(currentFocus > 1) {
+                let temp = channelsData[currentFocus - 1];
+                channelsData[currentFocus - 1] = channelsData[currentFocus - 2];
+                channelsData[currentFocus - 2] = temp;
+                currentFocus--;
+                renderChannels();
+                updateChannelSelection();
+                openEditorModal(); 
+            }
+        }
+
+        function moveChannelDown(e) {
+            e.stopPropagation();
+            if(currentFocus < channelsData.length) {
+                let temp = channelsData[currentFocus - 1];
+                channelsData[currentFocus - 1] = channelsData[currentFocus];
+                channelsData[currentFocus] = temp;
+                currentFocus++;
+                renderChannels();
+                updateChannelSelection();
+                openEditorModal(); 
+            }
+        }
+
+        function deleteChannel(e) {
+            e.stopPropagation();
+            if(channelsData.length > 1) {
+                if(confirm("Are you sure you want to delete this channel?")) {
+                    channelsData.splice(currentFocus - 1, 1);
+                    if(currentFocus > channelsData.length) currentFocus = channelsData.length;
+                    renderChannels();
+                    updateChannelSelection();
+                    closeModal('editorModal', e);
+                }
+            } else {
+                alert("Cannot delete the last channel!");
+            }
+        }
+
+        function startTpScan(e) {
+            e.stopPropagation();
+            const freqInput = document.getElementById('scan-freq').value;
+            if(!freqInput) { alert('Please enter a frequency!'); return; }
+
+            const btn = document.getElementById('start-scan-btn');
+            const progressCont = document.getElementById('scan-progress-container');
+            const bar = document.getElementById('scan-bar');
+            const resultText = document.getElementById('scan-result');
+            
+            btn.disabled = true;
+            btn.innerText = "Scanning...";
+            progressCont.style.display = 'block';
+            bar.style.width = '0%';
+            resultText.innerText = '';
+            
+            let width = 0;
+            let scanInterval = setInterval(() => {
+                width += Math.floor(Math.random() * 15) + 5; 
+                if (width > 100) width = 100;
+                bar.style.width = width + '%';
+                
+                if(width >= 100) {
+                    clearInterval(scanInterval);
+                    resultText.innerText = `Success! Found 14 Channels.`;
+                    btn.innerText = "Done";
+                    setTimeout(() => {
+                        closeModal('searchModal');
+                        setTimeout(() => {
+                            btn.disabled = false;
+                            btn.innerText = "Scan Channels";
+                            progressCont.style.display = 'none';
+                            bar.style.width = '0%';
+                        }, 500);
+                    }, 2000);
+                }
+            }, 300);
+        }
+
+        document.addEventListener('click', (e) => {
+            if (!systemStarted || bootBlocker || justSwiped) return; 
+            if (e.target.closest('.modal-content') || e.target.closest('.color-btn')) return;
+
+            let isModalOpen = false;
+            document.querySelectorAll('.modal-overlay').forEach(m => {
+                if(m.style.display === 'flex') isModalOpen = true;
+            });
+            if(isModalOpen) return;
+
+            if (isListOpen && e.target.closest('#channel-list')) {
+                resetListTimer();
+                return;
+            }
+
+            const clickX = e.clientX;
+            const screenWidth = window.innerWidth;
+            const totalChannels = channelsData.length;
+
+            if (isListOpen) {
+                isListOpen = false;
+                channelList.style.right = '-300px';
+                clearTimeout(listTimer);
+                showInfoBanner();
+                return;
+            }
+
+            if(totalChannels > 0) {
+                if (clickX > screenWidth * 0.7) {
+                    isListOpen = true;
+                    channelList.style.right = '0';
+                    infoBanner.style.bottom = '-120px';
+                    resetListTimer(); 
+                } else {
+                    showInfoBanner();
+                }
+            }
+        });
+
+        let touchStartY = 0;
+        let touchEndY = 0;
+
+        document.addEventListener('touchstart', e => {
+            touchStartY = e.changedTouches[0].screenY;
+        }, {passive: true});
+
+        document.addEventListener('touchend', e => {
+            if (!systemStarted || bootBlocker) return;
+            
+            let isModalOpen = false;
+            document.querySelectorAll('.modal-overlay').forEach(m => {
+                if(m.style.display === 'flex') isModalOpen = true;
+            });
+            if(isModalOpen) return;
+
+            touchEndY = e.changedTouches[0].screenY;
+            handleSwipe();
+        }, {passive: true});
+
+        function handleSwipe() {
+            const swipeDistance = touchStartY - touchEndY;
+            const minSwipeDistance = 40; 
+
+            if (Math.abs(swipeDistance) > minSwipeDistance && channelsData.length > 0) {
+                justSwiped = true;
+                setTimeout(() => justSwiped = false, 300);
+
+                if (isListOpen) {
+                    isListOpen = false;
+                    channelList.style.right = '-300px';
+                    clearTimeout(listTimer);
+                }
+
+                if (swipeDistance > 0) {
+                    currentFocus = currentFocus < channelsData.length ? currentFocus + 1 : 1;
+                } else {
+                    currentFocus = currentFocus > 1 ? currentFocus - 1 : channelsData.length;
+                }
+                updateChannelSelection();
+                showInfoBanner();
+            }
+        }
+
+        document.addEventListener('wheel', (e) => {
+            if (!systemStarted || bootBlocker) return;
+            
+            let isModalOpen = false;
+            document.querySelectorAll('.modal-overlay').forEach(m => {
+                if(m.style.display === 'flex') isModalOpen = true;
+            });
+            if(isModalOpen) return;
+
+            if (channelsData.length > 0) {
+                if (isListOpen) {
+                    isListOpen = false;
+                    channelList.style.right = '-300px';
+                    clearTimeout(listTimer);
+                }
+
+                if (e.deltaY > 0) {
+                    currentFocus = currentFocus < channelsData.length ? currentFocus + 1 : 1;
+                } else {
+                    currentFocus = currentFocus > 1 ? currentFocus - 1 : channelsData.length;
+                }
+                updateChannelSelection();
+                showInfoBanner();
+            }
+        }, {passive: true});
+
+        channelsContainer.addEventListener('scroll', () => { resetListTimer(); });
+
+        setInterval(() => {
+            let date = new Date();
+            let clockEl = document.getElementById('clock');
+            if(clockEl) clockEl.innerText = date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+        }, 1000);
+    </script>
+</body>
+</html>
